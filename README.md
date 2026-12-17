@@ -33,3 +33,7 @@ Drop `IThinkImBaritone-fabric-26.4.jar` into your Fabric `mods/` directory.
 - **Tests:** `:test` passed.
 - **Mixins:** All 24 mixins in `mixins.baritone.json` audited against `minecraft-26.4-fabric-merged+fixed-official.jar` via `javap`.
 - **Packaging:** Remapped Fabric jar built via `:fabric:remapJar`.
+
+### Block Breaking & Movement Input (26.4 Fixes)
+- [`BlockBreakHelper.java`](baritone/src/main/java/baritone/utils/BlockBreakHelper.java): Sent `ServerboundPunchPacket.INSTANCE` after `swing(...)` (since `LocalPlayer.swing(..., false)` in 26.4 no longer sends a swing packet), used the held item's `getAttackAnimation()`, and reset `destroyDelay` on first-tick block breaks.
+- [`PlayerMovementInput.java`](baritone/src/main/java/baritone/utils/PlayerMovementInput.java): Normalized `moveVector` (`new Vec2(leftImpulse, forwardImpulse).normalized()`) to match vanilla 26.4 `KeyboardInput.tick()`.
