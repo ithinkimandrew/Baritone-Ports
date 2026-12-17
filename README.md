@@ -8,7 +8,7 @@
 [![Mod Loader](https://img.shields.io/badge/Loader-Fabric_%E2%89%A50.20.0-dbb671?style=for-the-badge&logo=fabric&logoColor=black)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-25-ed8b00?style=for-the-badge&logo=openjdk&logoColor=white)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue?style=for-the-badge)](baritone/LICENSE)
-[![Hybrid Analysis](https://img.shields.io/badge/Hybrid_Analysis-Verified-00b894?style=for-the-badge&logo=virustotal&logoColor=white)](https://hybrid-analysis.com/sample/4bd3c885917b52728f96add4179a0d8105451d3ee68a91e7575359e3f171c213)
+[![Hybrid Analysis](https://img.shields.io/badge/Hybrid_Analysis-Verified-00b894?style=for-the-badge&logo=virustotal&logoColor=white)](https://hybrid-analysis.com/sample/94c208d147b80659ed5140a8510093920cf37985ecfb984be76db5faf5201323)
 
 </div>
 
@@ -25,7 +25,7 @@
 | **Minecraft** | `~26.4` |
 | **Fabric Loader** | `>=0.20.0` (built against `0.20.1`) |
 | **SHA-256** | `94c208d147b80659ed5140a8510093920cf37985ecfb984be76db5faf5201323` |
-| **Hybrid Analysis** | [View Scan Report](https://hybrid-analysis.com/sample/4bd3c885917b52728f96add4179a0d8105451d3ee68a91e7575359e3f171c213) |
+| **Hybrid Analysis** | [View Scan Report](https://hybrid-analysis.com/sample/94c208d147b80659ed5140a8510093920cf37985ecfb984be76db5faf5201323) |
 
 > **Installation:** Drop [`IThinkImBaritone-fabric-26.4.jar`](IThinkImBaritone-fabric-26.4.jar) into your Fabric `mods/` directory.
 
