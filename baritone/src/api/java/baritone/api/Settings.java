@@ -966,6 +966,12 @@ public final class Settings {
     public final Setting<Integer> mineMaxOreLocationsCount = new Setting<>(64);
 
     /**
+     * When mining, finish mining the entire connected tree or ore vein before moving on to another tree or vein,
+     * rather than leaving floating treetops or half-mined veins behind.
+     */
+    public final Setting<Boolean> mineWholeTreeVein = new Setting<>(false);
+
+    /**
      * Sets the minimum y level whilst mining - set to 0 to turn off.
      * if world has negative y values, subtract the min world height to get the value to put here
      */

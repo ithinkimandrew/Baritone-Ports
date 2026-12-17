@@ -24,7 +24,7 @@
 | **Version** | `1.21.0` |
 | **Minecraft** | `~26.4` |
 | **Fabric Loader** | `>=0.20.0` (built against `0.20.1`) |
-| **SHA-256** | `4bd3c885917b52728f96add4179a0d8105451d3ee68a91e7575359e3f171c213` |
+| **SHA-256** | `94c208d147b80659ed5140a8510093920cf37985ecfb984be76db5faf5201323` |
 | **Hybrid Analysis** | [View Scan Report](https://hybrid-analysis.com/sample/4bd3c885917b52728f96add4179a0d8105451d3ee68a91e7575359e3f171c213) |
 
 > **Installation:** Drop [`IThinkImBaritone-fabric-26.4.jar`](IThinkImBaritone-fabric-26.4.jar) into your Fabric `mods/` directory.
@@ -67,6 +67,10 @@
 ### 7. Block Breaking & Movement Input
 - [`BlockBreakHelper.java`](baritone/src/main/java/baritone/utils/BlockBreakHelper.java): Sent `ServerboundPunchPacket.INSTANCE` after `swing(...)` (since `LocalPlayer.swing(..., false)` in 26.4 no longer sends a swing packet), used the held item's `getAttackAnimation()`, and reset `destroyDelay` on first-tick block breaks.
 - [`PlayerMovementInput.java`](baritone/src/main/java/baritone/utils/PlayerMovementInput.java): Normalized `moveVector` (`new Vec2(leftImpulse, forwardImpulse).normalized()`) to match vanilla 26.4 `KeyboardInput.tick()`.
+
+### 8. Whole-Tree / Whole-Vein Mining (`mineWholeTreeVein`)
+- [`Settings.java`](baritone/src/api/java/baritone/api/Settings.java): Added `mineWholeTreeVein` (default `false`, enable via `#set mineWholeTreeVein true`).
+- [`MineProcess.java`](baritone/src/main/java/baritone/process/MineProcess.java): Added 26-connected BFS `activeVein` locking (capped at 256 blocks) so Baritone finishes an entire connected tree or ore vein before moving to the next target.
 
 ---
 

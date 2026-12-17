@@ -54,10 +54,13 @@ import static baritone.api.pathing.movement.ActionCosts.COST_INF;
  */
 public final class MineProcess extends BaritoneProcessHelper implements IMineProcess {
 
+    private static final int MAX_VEIN_SIZE = 256;
+
     private BlockOptionalMetaLookup filter;
     private List<BlockPos> knownOreLocations;
     private List<BlockPos> blacklist; // inaccessible
     private Map<BlockPos, Long> anticipatedDrops;
+    private Set<BlockPos> activeVein = new HashSet<>();
     private BlockPos branchPoint;
     private GoalRunAway branchPointRunaway;
     private int desiredQuantity;
@@ -84,8 +87,22 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
                 return null;
             }
         }
+        if (!Baritone.settings().mineWholeTreeVein.value) {
+            activeVein.clear();
+        }
         if (calcFailed) {
-            if (!knownOreLocations.isEmpty() && Baritone.settings().blacklistClosestOnFailure.value) {
+            if (Baritone.settings().mineWholeTreeVein.value && !activeVein.isEmpty() && Baritone.settings().blacklistClosestOnFailure.value) {
+                logDebug("Unable to find path within active vein/tree, blacklisting closest block in vein...");
+                activeVein.stream().min(Comparator.comparingDouble(ctx.playerFeet()::distSqr)).ifPresent(pos -> {
+                    blacklist.add(pos);
+                    activeVein.remove(pos);
+                    knownOreLocations.remove(pos);
+                });
+                if (activeVein.isEmpty() && knownOreLocations.isEmpty()) {
+                    cancel();
+                    return null;
+                }
+            } else if (!knownOreLocations.isEmpty() && Baritone.settings().blacklistClosestOnFailure.value) {
                 logDirect("Unable to find any path to " + filter + ", blacklisting presumably unreachable closest instance...");
                 if (Baritone.settings().notificationOnMineFail.value) {
                     logNotification("Unable to find any path to " + filter + ", blacklisting presumably unreachable closest instance...", true);
@@ -116,11 +133,30 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
                 return null;
             }
         }
-        Optional<BlockPos> shaft = curr.stream()
+        Collection<BlockPos> shaftCandidates = (Baritone.settings().mineWholeTreeVein.value && !activeVein.isEmpty()) ? activeVein : curr;
+        Optional<BlockPos> shaft = shaftCandidates.stream()
                 .filter(pos -> pos.getX() == ctx.playerFeet().getX() && pos.getZ() == ctx.playerFeet().getZ())
                 .filter(pos -> pos.getY() >= ctx.playerFeet().getY())
                 .filter(pos -> !(BlockStateInterface.get(ctx, pos).getBlock() instanceof AirBlock)) // after breaking a block, it takes mineGoalUpdateInterval ticks for it to actually update this list =(
                 .min(Comparator.comparingDouble(ctx.playerFeet().above()::distSqr));
+        if (Baritone.settings().mineWholeTreeVein.value && activeVein.isEmpty()) {
+            BlockOptionalMetaLookup effectiveFilter = filterFilter();
+            if (effectiveFilter != null) {
+                BlockPos seed = null;
+                if (shaft.isPresent()) {
+                    seed = shaft.get();
+                } else if (ctx.getSelectedBlock().isPresent()) {
+                    BlockPos selected = ctx.getSelectedBlock().get();
+                    if (!blacklist.contains(selected) && effectiveFilter.has(BlockStateInterface.get(ctx, selected))) {
+                        seed = selected;
+                    }
+                }
+                if (seed != null) {
+                    activeVein.add(new BlockPos(seed.getX(), seed.getY(), seed.getZ()));
+                    updateActiveVein(new CalculationContext(baritone), effectiveFilter, Baritone.settings().legitMine.value);
+                }
+            }
+        }
         baritone.getInputOverrideHandler().clearAllKeys();
         if (shaft.isPresent() && ctx.player().onGround()) {
             BlockPos pos = shaft.get();
@@ -182,6 +218,17 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         }
 
         boolean legit = Baritone.settings().legitMine.value;
+        if (Baritone.settings().mineWholeTreeVein.value && !activeVein.isEmpty()) {
+            CalculationContext context = new CalculationContext(baritone);
+            updateActiveVein(context, filter, legit);
+            if (!activeVein.isEmpty()) {
+                List<BlockPos> veinLocs = activeVein.stream()
+                        .sorted(Comparator.comparingDouble(ctx.player().blockPosition()::distSqr))
+                        .collect(Collectors.toList());
+                Goal goal = new GoalComposite(veinLocs.stream().map(loc -> coalesce(loc, veinLocs, context)).toArray(Goal[]::new));
+                return new PathingCommand(goal, legit ? PathingCommandType.FORCE_REVALIDATE_GOAL_AND_PATH : PathingCommandType.REVALIDATE_GOAL_AND_PATH);
+            }
+        }
         List<BlockPos> locs = knownOreLocations;
         if (!locs.isEmpty()) {
             CalculationContext context = new CalculationContext(baritone);
@@ -505,6 +552,69 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         return !(ctx.bsi.get0(pos.above()).getBlock() == Blocks.BEDROCK && ctx.bsi.get0(pos.below()).getBlock() == Blocks.BEDROCK);
     }
 
+    private void updateActiveVein(CalculationContext context, BlockOptionalMetaLookup filter, boolean legit) {
+        activeVein.removeIf(pos ->
+                blacklist.contains(pos)
+                        || (context.bsi.worldContainsLoadedChunk(pos.getX(), pos.getZ())
+                                && !filter.has(context.get(pos.getX(), pos.getY(), pos.getZ())))
+                        || !plausibleToBreak(context, pos)
+        );
+        if (activeVein.isEmpty()) {
+            return;
+        }
+        LongOpenHashSet legitKnown = null;
+        if (legit) {
+            legitKnown = new LongOpenHashSet(knownOreLocations.size());
+            for (BlockPos known : knownOreLocations) {
+                legitKnown.add(known.asLong());
+            }
+        }
+        int minY = Baritone.settings().minYLevelWhileMining.value + context.world.dimensionType().minY();
+        int maxY = Baritone.settings().maxYLevelWhileMining.value;
+        boolean onlyExposed = Baritone.settings().allowOnlyExposedOres.value;
+
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>(activeVein);
+        while (!queue.isEmpty() && activeVein.size() < MAX_VEIN_SIZE) {
+            BlockPos cur = queue.poll();
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (dx == 0 && dy == 0 && dz == 0) {
+                            continue;
+                        }
+                        BlockPos next = cur.offset(dx, dy, dz);
+                        if (activeVein.contains(next) || blacklist.contains(next)) {
+                            continue;
+                        }
+                        if (next.getY() < minY || next.getY() > maxY) {
+                            continue;
+                        }
+                        if (!context.bsi.worldContainsLoadedChunk(next.getX(), next.getZ())) {
+                            continue;
+                        }
+                        if (!filter.has(context.get(next.getX(), next.getY(), next.getZ()))) {
+                            continue;
+                        }
+                        if (onlyExposed && !isNextToAir(context, next)) {
+                            continue;
+                        }
+                        if (legit && !legitKnown.contains(next.asLong())) {
+                            continue;
+                        }
+                        if (!plausibleToBreak(context, next)) {
+                            continue;
+                        }
+                        activeVein.add(next);
+                        queue.add(next);
+                        if (activeVein.size() >= MAX_VEIN_SIZE) {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Override
     public void mineByName(int quantity, String... blocks) {
         mine(quantity, new BlockOptionalMetaLookup(blocks));
@@ -519,6 +629,7 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         this.desiredQuantity = quantity;
         this.knownOreLocations = new ArrayList<>();
         this.blacklist = new ArrayList<>();
+        this.activeVein = new HashSet<>();
         this.branchPoint = null;
         this.branchPointRunaway = null;
         this.anticipatedDrops = new HashMap<>();
